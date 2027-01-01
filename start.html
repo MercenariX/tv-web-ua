@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="uk"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>TV Web UA</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%;overflow:hidden}
+body{margin:0;color:#f5f8fa;background:#0b1321;font:1.7vw/1.3 Arial,sans-serif}
+main{width:88vw;margin:0 auto;padding-top:4.8vh}header,.line{display:flex;align-items:center;justify-content:space-between}
+header{margin:0 .2vw 3.4vh}#brand{font-size:2.05vw;font-weight:bold;letter-spacing:-.04em}#brand b{color:#6ee7d0}
+#module{font-size:1.3vw;color:#eac98b}#module.ready{color:#88e0cb}
+#query{font-size:2.45vw;font-weight:500;height:9.8vh;padding:2.1vh 1.45vw;line-height:5.6vh;background:#060c15;border-radius:.8vw;overflow:hidden;white-space:pre;flex:1;min-width:0;margin-right:.5vw;border:1px solid #394b60}
+#query.idle{color:#adbed2;font-size:2.1vw}
+.row{display:flex;margin:0 -.3vw}button{border:none;outline:none;border-radius:.68vw;margin:.44vh .31vw;height:7.3vh;flex:1 1 0px;min-width:0;padding:0 .2vw;color:#f9fbff;background:#223248;font:normal 2.25vw/1 Arial,sans-serif;cursor:pointer}
+.line button{flex:0 0 9.2vw;height:9.8vh;font-size:1.7vw}
+button:focus,button:hover{background:#90f3d9;color:#081c25;box-shadow:0 0 0 .14vw #0b1321,0 0 0 .31vw #e7fffb}
+#keyboard{margin:1.4vh 0 1.3vh}#keyboard .row:last-child button{background-color:#30445c;font-size:1.92vw}#keyboard .row:last-child button:focus,#keyboard .row:last-child button:hover{background-color:#90f3d9}
+#commands button{font-size:1.85vw;background-color:#21505a;height:8.3vh;font-weight:bold}#commands button:focus,#commands button:hover{background:#90f3d9}
+#links{margin-top:2.5vh}#links button{font-size:1.61vw;height:7.2vh}
+#notice{min-height:3.7vh;margin-top:2.5vh;font-size:1.45vw;color:#bfcee0}
+#notice.warn{color:#ffce93}
+#panel{position:fixed;left:0;right:0;top:0;bottom:0;background:#0b1321;padding:5.4vh 10vw;display:none}
+h1{font-size:2.6vw;margin:0 0 1.2vh}
+#panel p{font-size:1.5vw;line-height:1.32;color:#b8c9de;margin:1.15vh 0}
+#results>div{display:flex;align-items:center;border-bottom:1px solid #2e3f56;height:5.1vh}
+#results span{width:24%;text-align:center;font-size:1.6vw}
+#results span:first-child{text-align:left;width:52%}
+#results .yes{color:#79e3c6}#results .no{color:#ffc990}
+#close{width:15vw;font-size:1.7vw}
+</style></head>
+<body><main>
+<header><div id="brand">TV Web <b>UA</b></div><div id="module">Завантаження модуля…</div></header>
+<div class="line" id="tools"><div id="query" class="idle" role="status">Що знайти? Або введи адресу сайту</div></div>
+<div id="keyboard"></div><div id="commands" class="row"></div><div id="links" class="row"></div>
+<div id="notice" role="status"></div>
+</main>
+<div id="panel" role="dialog" aria-label="Перевірка сумісності">
+<h1>Перевірка сумісності</h1>
+<p id="description"></p><div id="results"></div><p id="about"></p><button id="close">Назад</button>
+</div>
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+var text='', mode=0, rows=[], current=[1,0], panel=false, run=0;
+var initial='Стрілки й OK — вибір. На сайті CH+ — посилання, CH− — сюди. Не вводь паролі чи дані карток.';
+var letters=[
+ ['йцукенгґшщзхї','фівапролджєʼ:','ячсмитьбю.,/-','1234567890'],
+ ['qwertyuiop-','asdfghjkl:/','zxcvbnm.,_?','1234567890']
+];
+function say(message){$('notice').className=message?'warn':'';$('notice').textContent=message||initial;}
+function setValue(value){
+ text=value.slice(0,180);var out=$('query');
+ out.textContent=text||'Що знайти? Або введи адресу сайту';out.className=text?'':'idle';
+ out.scrollLeft=out.scrollWidth;say('');
+}
+function focus(r,c){
+ r=(r+rows.length)%rows.length;var line=rows[r];c=(c+line.length)%line.length;current=[r,c];line[c].focus();
+}
+function row(parent){var list=[];rows.push(list);var root=parent;
+ if(parent.id==='keyboard'){root=document.createElement('div');root.className='row';parent.appendChild(root);}
+ function button(label,action,width){
+  var button=document.createElement('button'),a=rows.length-1,b=list.length;
+  button.textContent=label;button.onclick=function(){current=[a,b];action();};
+  button.onfocus=function(){current=[a,b];}; if(width)button.style.flexGrow=width;
+  list.push(button);root.appendChild(button);return button;
+ }
+ return button;
+}
+function link(url){location.assign(url);}
+function search(name){
+ var q=text.trim();
+ if(!q){say('Набери запит стрілками та OK. Для адреси сайту вибери «Відкрити адресу».');return;}
+ link((name==='google'?'https://www.google.com/search?hl=uk&q=':'https://lite.duckduckgo.com/lite/?q=')+encodeURIComponent(q));
+}
+function go(){
+ var q=text.trim().replace(/^https:\/\//i,''), u;
+ if(!q||/[\s@\\]/.test(q)||q.indexOf('://')!==-1){say('Введи адресу без пробілів. Наприклад, uk.wikipedia.org');return;}
+ try{u=new URL('https://'+q);}catch(e){}
+ if(!u||u.username||u.password||u.port||!/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(u.hostname)||/\.(localhost|local|internal)$/i.test(u.hostname)){say('Потрібен публічний домен HTTPS. Наприклад, uk.wikipedia.org');return;}
+ link(u.href);
+}
+function toggle(){mode=1-mode;draw();focus(1,0);}
+function pop(){setValue(text.slice(0,-1));}
+function draw(){
+ var a,b;
+ rows=[];while($('tools').children.length>1)$('tools').removeChild($('tools').lastChild);
+ $('keyboard').innerHTML='';$('commands').innerHTML='';$('links').innerHTML='';
+ a=row($('tools'));a(mode?'Укр':'ABC',toggle);a('Стерти',pop);a('Очистити',function(){setValue('');});
+ letters[mode].forEach(function(str,i){b=row($('keyboard'));
+ str.split('').forEach(function(ch){b(ch,function(){setValue(text+ch);});});
+ if(i===3)b('Пробіл',function(){setValue(text+' ');},3);
+ });
+ a=row($('commands'));
+ a('Пошук Lite',function(){search('lite');});a('Google',function(){search('google');});a('Відкрити адресу',go);
+ a=row($('links'));a('Вікіпедія',function(){var q=text.trim();link(q?'https://uk.wikipedia.org/w/index.php?search='+encodeURIComponent(q):'https://uk.wikipedia.org/');});
+ a('Суспільне',function(){link('https://suspilne.media/');});
+ a('BBC Україна',function(){link('https://www.bbc.com/ukrainian');});
+ a('Перевірка',check);
+}
+function update(){
+ var m=window.TVUA, label=$('module');
+ if(m){label.textContent=m.error||'Модуль '+m.version+' готовий';label.className=m.error?'':'ready';}
+}
+function check(){
+ panel=true;var token=++run;
+ $('panel').style.display='block';$('close').focus();
+ $('description').textContent='Тест виконується на пристрої. Дані нікуди не надсилаються.';
+ $('about').textContent='Зачекай кілька секунд…';$('results').innerHTML='';
+ setTimeout(function(){
+ if(!panel||token!==run)return;
+ if(!window.TVUA){$('about').textContent='Стартова сторінка є, але модуль ще не запустився. Зачекай і повтори перевірку.';return;}
+ var result;
+ try{result=window.TVUA.probe();}catch(e){$('about').textContent='Тест не запустився в цьому рушії.';return;}
+ var names={modern:'Доступ до даних  ?.  та  ??',defaults:'Параметри функцій і степінь',binding:'Змінні й розбір об’єктів',async:'Асинхронні функції',flat:'Масиви  ·  flat',entries:'Об’єкти  ·  entries',params:'Адреси  ·  URLSearchParams',wasm:'WebAssembly',grid:'CSS Grid'};
+ function add(values){
+ var line=document.createElement('div');
+ values.forEach(function(t){var span=document.createElement('span');span.textContent=t===true?'Так':t===false?'Ні':t;span.className=t===true?'yes':t===false?'no':'';line.appendChild(span);});
+ $('results').appendChild(line);
+ }
+ add(['Функція','Було','З модулем']);
+ Object.keys(names).forEach(function(k){add([names[k],result[k][0],result[k][1]]);});
+ $('about').textContent='Перевірено окремі приклади коду. Сайти можуть потребувати додаткових функцій або іншого рушія.';
+ },120);
+}
+window.addEventListener('focus',function(){if(panel)$('close').focus();else if(rows.length)focus(current[0],current[1]);});
+function closePanel(){panel=false;run++;$('panel').style.display='none';focus(current[0],current[1]);}
+$('close').onclick=closePanel;
+window.addEventListener('tvua-ready',update);update();
+setTimeout(function(){if(!window.TVUA)$('module').textContent='Сторінка відкрита без модуля';},16000);
+document.addEventListener('keydown',function(e){
+ var k=e.keyCode, r=current[0], c=current[1];
+ if(panel){if(k===13||k===27||k===8||k===10009||k===405){e.preventDefault();closePanel();}return;}
+ if(k===13){e.preventDefault();if(!e.repeat)rows[r][c].click();return;}
+ if(k===403||k===8||k===46){pop();e.preventDefault();return;}
+ if(k===406){toggle();e.preventDefault();return;}
+ if(k===405){check();e.preventDefault();return;}
+ if(k===427||k===428){focus(5,0);e.preventDefault();return;}
+ if(k===10009||k===27){if(text){setValue('');e.preventDefault();}return;}
+ if(k<37||k>40){if(e.key&&e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();setValue(text+e.key);}return;}
+ e.preventDefault();
+ if(k===37||k===39){focus(r,c+(k===37?-1:1));return;}
+ var nr=(r+(k===38?-1:1)+rows.length)%rows.length, x=rows[r][c].getBoundingClientRect(), best=Infinity, next=0;
+ rows[nr].forEach(function(el,j){var y=el.getBoundingClientRect(),d=Math.abs(x.left+x.right-y.left-y.right);if(d<best){best=d;next=j;}});
+ focus(nr,next);
+});
+draw();focus(1,0);say('');
+}());
+</script></body></html>
